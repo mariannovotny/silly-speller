@@ -84,7 +84,7 @@
 
           <div class="clue-tools">
             <button class="tool-btn" id="speakBtn" type="button">🔊 Say It (UK)</button>
-            <button class="tool-btn" id="sneezeBtn" type="button">🤧 Sneeze Hint</button>
+            <button class="tool-btn" id="sneezeBtn" type="button">🤧 Sneeze (3)</button>
             <button class="tool-btn" id="rhymeBtn" type="button">🎤 Silly Rhyme</button>
             <button class="tool-btn" id="shapeBtn" type="button">📐 Word Shape</button>
           </div>
@@ -99,12 +99,19 @@
 
         <div class="tray-section">
           <div class="tray-header">
-            <span id="trayLabel">Pick a letter tile (or type on your keyboard!)</span>
-            <button class="tool-btn" id="shuffleTrayBtn" type="button">🔀 Shuffle</button>
+            <span id="trayLabel">Fill the whole word, then tap Check Word!</span>
+            <div class="tray-actions">
+              <button class="tool-btn" id="backspaceBtn" type="button">⌫ Undo</button>
+              <button class="tool-btn" id="clearDraftBtn" type="button">🧹 Clear</button>
+              <button class="tool-btn" id="shuffleTrayBtn" type="button">🔀 Shuffle</button>
+            </div>
           </div>
           <div class="letter-bank" id="letterBank"></div>
-          <div class="keyboard-tip desktop-tip">Tip: Click any cell to jump there • Press <b>Tab</b> for next word • Press <b>Space</b> to hear the word</div>
-          <div class="keyboard-tip touch-tip">Tip: Tap any cell to jump there • Tap the mascot for a silly quip!</div>
+          <div class="check-row">
+            <button class="btn btn-check" id="checkWordBtn" type="button" disabled>✓ Check Word!</button>
+          </div>
+          <div class="keyboard-tip desktop-tip">Tip: Type letters, <b>Backspace</b> to fix, <b>Enter</b> to check • <b>Tab</b> next word • <b>Space</b> hear word</div>
+          <div class="keyboard-tip touch-tip">Tip: Tap letters to spell the whole word, tap a draft letter to remove it, then tap <b>Check Word!</b></div>
         </div>
       </section>
 

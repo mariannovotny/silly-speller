@@ -189,10 +189,13 @@ test("Edge case: repeated-letter words & dirty/duplicate custom inputs", () => {
   verifyPuzzleGeometry(layout.generatePuzzle(messy, "hex"), ["BANANA", "BUMBLEBEE", "MISSISSIPPI"]);
 });
 
-test("Security check: app.js never injects unsanitized custom clues via innerHTML", () => {
+test("Security & anti-hack check: safe DOM clues, whole-word check, sneeze cap", () => {
   const appSrc = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
   assert(!appSrc.includes("${w.clue}"), "w.clue must not be interpolated into innerHTML!");
   assert(appSrc.includes("textDiv.textContent = w.clue"), "Clue text must use textContent");
+  assert(appSrc.includes("function checkActiveWord()"), "Whole-word check must exist");
+  assert(appSrc.includes("MAX_SNEEZES_PER_PUZZLE = 3"), "Sneeze hints must be capped");
+  assert(appSrc.includes("HACKER_QUIPS"), "Hacker detector quips must exist");
 });
 
 console.log(`\nALL ${passed} TEST GROUPS PASSED!`);

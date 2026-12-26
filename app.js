@@ -6,15 +6,25 @@
   const TALL_LETTERS = new Set(["B", "D", "F", "H", "K", "L", "T"]);
   const TAIL_LETTERS = new Set(["G", "J", "P", "Q", "Y"]);
 
+  const MAX_SNEEZES_PER_PUZZLE = 3;
+  const HACKER_QUIPS = [
+    "OI! Caught you button-mashing, sneaky hacker! 🕵️ Tap 'Say It (UK)' and sound it out!",
+    "WAIT A MINUTE! Are you trying to hack my spelling game by guessing?! Nice try, boss! 😎",
+    "BEEP BOOP! Guessing Alarm triggered! 🚨 No freebies — spell the whole word properly!",
+    "Hold on, Master Hacker! Random letters won't fool me — I shuffled the tiles just for you! 🔀"
+  ];
+
   // Persistent Player Profile
   let profile = loadProfile();
 
   // Live Round State
   let currentStyle = window.SILLY_STYLES.find((s) => s.id === profile.styleId) || window.SILLY_STYLES[0];
   let puzzle = null;
-  let filled = {}; // cellKey -> letter
+  let filled = {}; // cellKey -> permanently locked correct letter (solved words & sneeze hints)
+  let drafts = {}; // cellKey -> { letter, tileId } uncommitted player letters for active word
   let solvedWords = new Set(); // wordIds completely spelled
   let dirtyWords = new Set(); // wordIds that had at least 1 mistake or sneeze hint
+  let wordMissCounts = {}; // wordId -> number of failed Check Word attempts
   let activeWordId = 0;
   let cursorKey = null;
   let trayTiles = []; // { id, letter, used }
@@ -22,7 +32,8 @@
   let showShape = false;
   let streak = 0;
   let cleanCountThisRound = 0;
-  let wrongBounceLock = false;
+  let sneezesLeft = MAX_SNEEZES_PER_PUZZLE;
+  let checkingLock = false;
   let sneezePending = false;
   let lastWordPoolUsed = [];
 
@@ -53,7 +64,10 @@
     boardCanvas: document.getElementById("boardCanvas"),
     letterBank: document.getElementById("letterBank"),
     trayLabel: document.getElementById("trayLabel"),
+    backspaceBtn: document.getElementById("backspaceBtn"),
+    clearDraftBtn: document.getElementById("clearDraftBtn"),
     shuffleTrayBtn: document.getElementById("shuffleTrayBtn"),
+    checkWordBtn: document.getElementById("checkWordBtn"),
     mascotAvatar: document.getElementById("mascotAvatar"),
     mascotName: document.getElementById("mascotName"),
     mascotRole: document.getElementById("mascotRole"),
@@ -224,9 +238,9 @@
   }
 
   function getDecoyCount() {
-    if (profile.difficulty === "chill") return 0;
-    if (profile.difficulty === "tricky") return 3;
-    return 2;
+    if (profile.difficulty === "chill") return 2;
+    if (profile.difficulty === "tricky") return 5;
+    return 3;
   }
 
   function getActiveLengthBounds() {
@@ -389,15 +403,18 @@
     puzzle = window.SillyLayout.generatePuzzle(entries, currentStyle.boardType);
 
     filled = {};
+    drafts = {};
     solvedWords = new Set();
     dirtyWords = new Set();
+    wordMissCounts = {};
     activeWordId = puzzle.words[0] ? puzzle.words[0].id : 0;
     cursorKey = puzzle.words[0] ? puzzle.words[0].cellKeys[0] : null;
     showRhyme = false;
     showShape = false;
     streak = 0;
     cleanCountThisRound = 0;
-    wrongBounceLock = false;
+    sneezesLeft = MAX_SNEEZES_PER_PUZZLE;
+    checkingLock = false;
     sneezePending = false;
 
     // Show source banner if using custom words
@@ -413,6 +430,7 @@
 
     renderBoard();
     selectWord(activeWordId, false);
+    updateSneezeBtn();
     updateStats();
     sayQuip("welcome", lengthNote || undefined);
   }
@@ -421,22 +439,71 @@
     return puzzle.words.find((w) => w.id === activeWordId) || puzzle.words[0];
   }
 
-  function findFirstEmptyInWord(word) {
+  function getCellDisplayLetter(key) {
+    if (filled[key]) return filled[key];
+    if (drafts[key]) return drafts[key].letter;
+    return "";
+  }
+
+  function findFirstOpenInWord(word) {
+    for (const k of word.cellKeys) {
+      if (!filled[k] && !drafts[k]) return k;
+    }
     for (const k of word.cellKeys) {
       if (!filled[k]) return k;
     }
     return word.cellKeys[0];
   }
 
+  function isActiveWordFull(word) {
+    return Boolean(word && word.cellKeys.every((k) => Boolean(filled[k] || drafts[k])));
+  }
+
+  function clearDrafts() {
+    drafts = {};
+    for (const t of trayTiles) t.used = false;
+  }
+
+  function updateSneezeBtn() {
+    if (!els.sneezeBtn) return;
+    if (sneezesLeft > 0) {
+      els.sneezeBtn.textContent = `🤧 Sneeze (${sneezesLeft})`;
+      els.sneezeBtn.disabled = false;
+    } else {
+      els.sneezeBtn.textContent = "🤧 Out of Tissues (0)";
+      els.sneezeBtn.disabled = false; // keep clickable so mascot delivers funny quip!
+    }
+  }
+
+  function updateCheckButton() {
+    const word = getActiveWord();
+    const solved = !word || solvedWords.has(word.id);
+    const full = !solved && isActiveWordFull(word);
+    const hasDrafts = Object.keys(drafts).length > 0;
+
+    if (els.checkWordBtn) {
+      els.checkWordBtn.disabled = !full || checkingLock;
+      els.checkWordBtn.classList.toggle("ready-pulse", full && !checkingLock);
+      els.checkWordBtn.textContent = solved ? "✓ Word Solved!" : full ? "✓ Check Word!" : "Fill All Letters to Check";
+    }
+    if (els.backspaceBtn) els.backspaceBtn.disabled = !hasDrafts || checkingLock;
+    if (els.clearDraftBtn) els.clearDraftBtn.disabled = !hasDrafts || checkingLock;
+  }
+
   function selectWord(wordId, playTap = true) {
+    if (checkingLock) return;
     const word = puzzle.words.find((w) => w.id === wordId);
     if (!word) return;
     if (playTap) window.SillySound.playClick();
 
+    // Clear uncommitted drafts when switching to a different word
+    if (activeWordId !== word.id) {
+      drafts = {};
+    }
+
     activeWordId = word.id;
-    // Keep cursorKey if it's already an empty cell in this word, else jump to first empty
-    if (!word.cellKeys.includes(cursorKey) || filled[cursorKey]) {
-      cursorKey = findFirstEmptyInWord(word);
+    if (!word.cellKeys.includes(cursorKey) || filled[cursorKey] || drafts[cursorKey]) {
+      cursorKey = findFirstOpenInWord(word);
     }
 
     showRhyme = false;
@@ -444,6 +511,7 @@
     buildTrayForActiveWord();
     updateClueBanner();
     updateBoardHighlights();
+    updateCheckButton();
     renderClueList();
   }
 
@@ -567,15 +635,22 @@
   }
 
   function handleCellClick(key) {
+    if (checkingLock) return;
     const cell = puzzle.cells[key];
     if (!cell) return;
+
+    // If clicking a DRAFT cell inside the active word, remove that draft letter back to the tray!
+    if (cell.wordIds.includes(activeWordId) && drafts[key] && !filled[key]) {
+      removeDraftAt(key);
+      return;
+    }
 
     // If clicking the exact current cursor cell at an intersection, toggle to the crossing word!
     if (key === cursorKey && cell.wordIds.length > 1) {
       const curIdx = cell.wordIds.indexOf(activeWordId);
       const nextWordId = cell.wordIds[(curIdx + 1) % cell.wordIds.length];
       selectWord(nextWordId, true);
-      cursorKey = key;
+      if (!filled[key]) cursorKey = key;
       updateBoardHighlights();
       return;
     }
@@ -584,8 +659,9 @@
     if (!cell.wordIds.includes(activeWordId)) {
       const unsolvedId = cell.wordIds.find((id) => !solvedWords.has(id));
       const targetWordId = unsolvedId !== undefined ? unsolvedId : cell.wordIds[0];
+      drafts = {};
       activeWordId = targetWordId;
-      cursorKey = key;
+      cursorKey = filled[key] ? findFirstOpenInWord(getActiveWord()) : key;
       showRhyme = false;
       showShape = false;
       window.SillySound.playClick();
@@ -593,13 +669,16 @@
       updateClueBanner();
       renderClueList();
       updateBoardHighlights();
+      updateCheckButton();
       return;
     }
 
-    // Otherwise move cursor directly to clicked cell within active word
-    window.SillySound.playClick();
-    cursorKey = key;
-    updateBoardHighlights();
+    // Otherwise move cursor directly to clicked cell within active word (if unlocked)
+    if (!filled[key]) {
+      window.SillySound.playClick();
+      cursorKey = key;
+      updateBoardHighlights();
+    }
   }
 
   function updateBoardHighlights() {
@@ -610,14 +689,17 @@
     wraps.forEach((wrap) => {
       const k = wrap.dataset.key;
       const cell = puzzle.cells[k];
-      const letter = filled[k] || "";
+      const lockedLetter = filled[k] || "";
+      const draftObj = drafts[k];
+      const displayLetter = lockedLetter || (draftObj ? draftObj.letter : "");
       const letterEl = wrap.querySelector(".cell-letter");
-      if (letterEl) letterEl.textContent = letter;
+      if (letterEl) letterEl.textContent = displayLetter;
 
       const isAnySolved = cell.wordIds.some((wid) => solvedWords.has(wid));
       wrap.classList.toggle("is-active-word", activeKeys.has(k));
-      wrap.classList.toggle("is-cursor", k === cursorKey && !solvedWords.has(activeWordId));
-      wrap.classList.toggle("is-filled", Boolean(letter));
+      wrap.classList.toggle("is-cursor", k === cursorKey && !solvedWords.has(activeWordId) && !lockedLetter);
+      wrap.classList.toggle("is-filled", Boolean(lockedLetter));
+      wrap.classList.toggle("is-draft", !lockedLetter && Boolean(draftObj));
       wrap.classList.toggle("is-word-solved", isAnySolved);
     });
   }
@@ -719,7 +801,7 @@
     }
 
     // Add playful decoy letters based on difficulty
-    const decoyCount = Math.min(getDecoyCount(), Math.max(0, 12 - needed.length));
+    const decoyCount = Math.min(getDecoyCount(), Math.max(0, 15 - needed.length));
     const decoys = [];
     const wordLetterSet = new Set(word.word.split(""));
     const candidateDecoys = shuffle(ALPHABET.split("").filter((ch) => !wordLetterSet.has(ch)));
@@ -734,12 +816,19 @@
       used: false
     }));
 
-    els.trayLabel.textContent =
-      decoyCount > 0
-        ? `Pick a letter tile (watch out for ${decoyCount} sneaky decoy${decoyCount > 1 ? "s" : ""}!)`
-        : "Pick the letters in the right order (or type on your keyboard!)";
+    // Re-mark any existing drafts on this word as used
+    for (const d of Object.values(drafts)) {
+      const match = trayTiles.find((t) => t.letter === d.letter && !t.used);
+      if (match) {
+        match.used = true;
+        d.tileId = match.id;
+      }
+    }
+
+    els.trayLabel.textContent = `Spell the whole word, then tap Check! (${decoyCount} sneaky decoys in the tray)`;
 
     renderLetterBank();
+    updateCheckButton();
   }
 
   function renderLetterBank() {
@@ -757,69 +846,164 @@
   }
 
   // =========================================================
-  // CORE SPELLING INTERACTION (WITH COMEDY!)
+  // CORE SPELLING INTERACTION: WHOLE-WORD CHECK (ANTI-HACK!)
   // =========================================================
 
   function tryPlaceLetter(letter, tileId = null) {
-    if (wrongBounceLock) return;
+    if (checkingLock) return;
     const word = getActiveWord();
     if (!word || solvedWords.has(word.id)) return;
 
-    // Ensure cursor points to an empty cell in the active word
-    if (!cursorKey || !word.cellKeys.includes(cursorKey) || filled[cursorKey]) {
-      cursorKey = findFirstEmptyInWord(word);
+    // Pick cursor cell if open, otherwise first open cell in the active word
+    if (!cursorKey || !word.cellKeys.includes(cursorKey) || filled[cursorKey] || drafts[cursorKey]) {
+      cursorKey = findFirstOpenInWord(word);
     }
-    if (!cursorKey || filled[cursorKey]) return;
+    if (!cursorKey || filled[cursorKey] || drafts[cursorKey]) return;
 
-    const targetCell = puzzle.cells[cursorKey];
     const upper = letter.toUpperCase();
 
-    if (upper === targetCell.letter) {
-      // RIGHT LETTER!
-      filled[cursorKey] = upper;
-      streak++;
+    // Mark matching tile from tray as used (if available)
+    let chosenTile = tileId
+      ? trayTiles.find((t) => t.id === tileId && !t.used)
+      : trayTiles.find((t) => t.letter === upper && !t.used);
+    if (chosenTile) chosenTile.used = true;
 
-      // Mark one matching unused tile in tray as used
-      let chosenTile = tileId
-        ? trayTiles.find((t) => t.id === tileId && !t.used)
-        : trayTiles.find((t) => t.letter === upper && !t.used);
-      if (chosenTile) chosenTile.used = true;
+    drafts[cursorKey] = { letter: upper, tileId: chosenTile ? chosenTile.id : null };
+    window.SillySound.playClick();
 
-      // Animate placed cell
-      const wrap = els.boardCanvas.querySelector(`.cell-wrap[data-key="${cursorKey}"]`);
-      if (wrap) {
-        wrap.classList.remove("anim-pop");
-        void wrap.offsetWidth;
-        wrap.classList.add("anim-pop");
+    // Subtle pop animation on the drafted cell
+    const wrap = els.boardCanvas.querySelector(`.cell-wrap[data-key="${cursorKey}"]`);
+    if (wrap) {
+      wrap.classList.remove("anim-pop");
+      void wrap.offsetWidth;
+      wrap.classList.add("anim-pop");
+    }
+
+    // Advance cursor to next open cell in the word
+    const curIdx = word.cellKeys.indexOf(cursorKey);
+    let nextKey = null;
+    for (let offset = 1; offset <= word.cellKeys.length; offset++) {
+      const cand = word.cellKeys[(curIdx + offset) % word.cellKeys.length];
+      if (!filled[cand] && !drafts[cand]) {
+        nextKey = cand;
+        break;
       }
+    }
+    cursorKey = nextKey;
 
-      // Check if ANY word containing this cell just finished!
-      const newlySolved = [];
-      for (const wid of targetCell.wordIds) {
-        if (solvedWords.has(wid)) continue;
-        const w = puzzle.words.find((item) => item.id === wid);
-        if (w && w.cellKeys.every((k) => Boolean(filled[k]))) {
-          solvedWords.add(wid);
-          newlySolved.push(w);
-          if (!dirtyWords.has(wid)) {
-            cleanCountThisRound++;
-            profile.cleanWordsTotal++;
-            saveProfile();
-            if (profile.cleanWordsTotal >= 5) {
-              unlockSticker("broccoli-king");
+    updateBoardHighlights();
+    renderLetterBank();
+    updateCheckButton();
+  }
+
+  function removeDraftAt(key) {
+    if (checkingLock || !drafts[key]) return;
+    const removed = drafts[key];
+    delete drafts[key];
+    if (removed.tileId) {
+      const tile = trayTiles.find((t) => t.id === removed.tileId);
+      if (tile) tile.used = false;
+    } else {
+      const tile = trayTiles.find((t) => t.letter === removed.letter && t.used);
+      if (tile) tile.used = false;
+    }
+    cursorKey = key;
+    window.SillySound.playClick();
+    updateBoardHighlights();
+    renderLetterBank();
+    updateCheckButton();
+  }
+
+  function undoLastDraft() {
+    if (checkingLock) return;
+    const word = getActiveWord();
+    if (!word) return;
+    for (let i = word.cellKeys.length - 1; i >= 0; i--) {
+      const k = word.cellKeys[i];
+      if (drafts[k] && !filled[k]) {
+        removeDraftAt(k);
+        return;
+      }
+    }
+  }
+
+  function clearActiveDrafts() {
+    if (checkingLock) return;
+    const word = getActiveWord();
+    if (!word) return;
+    clearDrafts();
+    cursorKey = findFirstOpenInWord(word);
+    window.SillySound.playClick();
+    updateBoardHighlights();
+    renderLetterBank();
+    updateCheckButton();
+  }
+
+  function checkActiveWord() {
+    if (checkingLock) return;
+    const word = getActiveWord();
+    if (!word || solvedWords.has(word.id) || !isActiveWordFull(word)) return;
+
+    const curPuzzle = puzzle;
+    let rightCount = 0;
+    let draftRightCount = 0;
+    let draftTotal = 0;
+    const badKeys = [];
+    const okKeys = [];
+
+    for (const k of word.cellKeys) {
+      const expected = puzzle.cells[k].letter;
+      const actual = getCellDisplayLetter(k);
+      if (actual === expected) {
+        rightCount++;
+        if (!filled[k]) {
+          draftRightCount++;
+          draftTotal++;
+          okKeys.push(k);
+        }
+      } else {
+        if (!filled[k]) draftTotal++;
+        badKeys.push(k);
+      }
+    }
+
+    if (badKeys.length === 0) {
+      // WHOLE WORD 100% CORRECT — LOCK IT IN!
+      for (const k of word.cellKeys) {
+        filled[k] = puzzle.cells[k].letter;
+      }
+      drafts = {};
+      streak += draftTotal;
+
+      // Mark this word AND any crossing word that just got completed!
+      for (const k of word.cellKeys) {
+        for (const wid of puzzle.cells[k].wordIds) {
+          if (solvedWords.has(wid)) continue;
+          const w = puzzle.words.find((item) => item.id === wid);
+          if (w && w.cellKeys.every((ck) => Boolean(filled[ck]))) {
+            solvedWords.add(wid);
+            if (!dirtyWords.has(wid)) {
+              cleanCountThisRound++;
+              profile.cleanWordsTotal++;
+              saveProfile();
+              if (profile.cleanWordsTotal >= 5) {
+                unlockSticker("broccoli-king");
+              }
             }
           }
         }
       }
 
-      if (newlySolved.length > 0) {
-        window.SillySound.playWordDone();
-        spawnConfetti(14);
-        sayQuip("wordDone");
-      } else {
-        window.SillySound.playRight(currentStyle.soundTheme, streak);
-        if (streak === 1 || streak % 3 === 0) {
-          sayQuip("right");
+      window.SillySound.playWordDone();
+      spawnConfetti(16);
+      sayQuip("wordDone");
+
+      for (const k of word.cellKeys) {
+        const wrap = els.boardCanvas.querySelector(`.cell-wrap[data-key="${k}"]`);
+        if (wrap) {
+          wrap.classList.remove("anim-pop");
+          void wrap.offsetWidth;
+          wrap.classList.add("anim-pop");
         }
       }
 
@@ -828,97 +1012,111 @@
       renderLetterBank();
       renderClueList();
       updateClueBanner();
+      updateCheckButton();
 
-      // Check full puzzle victory!
-      const finishedPuzzle = puzzle;
       if (solvedWords.size === puzzle.words.length) {
         setTimeout(() => {
-          if (puzzle === finishedPuzzle) handleVictory();
-        }, 420);
+          if (puzzle === curPuzzle) handleVictory();
+        }, 450);
         return;
       }
 
-      // Advance cursor to next empty cell in this word, or auto-jump to next unsolved word!
-      if (solvedWords.has(word.id)) {
-        const nextUnsolved = puzzle.words.find((w) => !solvedWords.has(w.id));
-        if (nextUnsolved) {
-          const prevWordId = word.id;
-          setTimeout(() => {
-            if (puzzle === finishedPuzzle && activeWordId === prevWordId) {
-              selectWord(nextUnsolved.id, false);
-            }
-          }, 420);
-        }
-      } else {
-        const curIdx = word.cellKeys.indexOf(cursorKey);
-        let nextKey = null;
-        for (let offset = 1; offset <= word.cellKeys.length; offset++) {
-          const cand = word.cellKeys[(curIdx + offset) % word.cellKeys.length];
-          if (!filled[cand]) {
-            nextKey = cand;
-            break;
+      const nextUnsolved = puzzle.words.find((w) => !solvedWords.has(w.id));
+      if (nextUnsolved) {
+        const prevWordId = word.id;
+        setTimeout(() => {
+          if (puzzle === curPuzzle && activeWordId === prevWordId) {
+            selectWord(nextUnsolved.id, false);
           }
-        }
-        cursorKey = nextKey;
-        updateBoardHighlights();
+        }, 520);
       }
+      return;
+    }
+
+    // WORD HAS MISTAKES — FLASH FEEDBACK, CALL OUT HACKERS, THEN BOUNCE ALL DRAFTS & SHUFFLE!
+    checkingLock = true;
+    streak = 0;
+    dirtyWords.add(word.id);
+    wordMissCounts[word.id] = (wordMissCounts[word.id] || 0) + 1;
+    profile.bonksTotal++;
+    saveProfile();
+    if (profile.bonksTotal >= 10) {
+      unlockSticker("rubber-chicken");
+    }
+
+    window.SillySound.playWrong(currentStyle.soundTheme);
+    updateStats();
+    updateCheckButton();
+
+    // Detect wild random guessing ("hacker detector"!) vs honest close spelling try
+    const isWildGuess = (draftTotal >= 3 && draftRightCount <= 1) || wordMissCounts[word.id] >= 3;
+    if (isWildGuess) {
+      sayQuip("wrong", pickRandom(HACKER_QUIPS));
     } else {
-      // WRONG LETTER — COMEDY BONK MOMENT!
-      wrongBounceLock = true;
-      streak = 0;
-      dirtyWords.add(word.id);
-      profile.bonksTotal++;
-      saveProfile();
-      if (profile.bonksTotal >= 10) {
-        unlockSticker("rubber-chicken");
-      }
+      sayQuip(
+        "wrong",
+        `${pickRandom(currentStyle.quips.wrong)} (${rightCount}/${word.word.length} in the right spot — spot the wobbly letters and try again!)`
+      );
+    }
 
-      window.SillySound.playWrong(currentStyle.soundTheme);
-      sayQuip("wrong");
-      updateStats();
-
-      // Shake cell & pop silly icon (rubber chicken / fart cloud / frog / chilli)
-      const wrap = els.boardCanvas.querySelector(`.cell-wrap[data-key="${cursorKey}"]`);
+    // Flash green on right draft letters and red wobble + funny emoji on wrong letters
+    for (const k of okKeys) {
+      const wrap = els.boardCanvas.querySelector(`.cell-wrap[data-key="${k}"]`);
+      if (wrap) wrap.classList.add("check-ok");
+    }
+    for (const k of badKeys) {
+      const wrap = els.boardCanvas.querySelector(`.cell-wrap[data-key="${k}"]`);
       if (wrap) {
         wrap.classList.remove("anim-wrong");
         void wrap.offsetWidth;
-        wrap.classList.add("anim-wrong");
-
+        wrap.classList.add("check-bad", "anim-wrong");
         const burst = document.createElement("div");
         burst.className = "wrong-burst";
         burst.textContent = currentStyle.wrongIcon;
         wrap.appendChild(burst);
-        setTimeout(() => burst.remove(), 680);
+        setTimeout(() => burst.remove(), 750);
       }
-
-      // Flash tile if clicked
-      if (tileId) {
-        const tileBtn = els.letterBank.querySelector(`[data-tile-id="${tileId}"]`);
-        if (tileBtn) {
-          tileBtn.classList.add("wrong-flash");
-          setTimeout(() => tileBtn.classList.remove("wrong-flash"), 360);
-        }
-      }
-
-      setTimeout(() => {
-        wrongBounceLock = false;
-      }, 300);
     }
+
+    // After 950ms, pop ALL draft letters back out and shuffle the tray so she spells it cleanly!
+    setTimeout(() => {
+      if (puzzle !== curPuzzle) return;
+      els.boardCanvas.querySelectorAll(".check-ok, .check-bad").forEach((el) => {
+        el.classList.remove("check-ok", "check-bad");
+      });
+      clearDrafts();
+      trayTiles = shuffle(trayTiles);
+      cursorKey = findFirstOpenInWord(word);
+      checkingLock = false;
+      updateBoardHighlights();
+      renderLetterBank();
+      updateCheckButton();
+    }, 950);
   }
 
   function triggerSneezeHint() {
-    if (wrongBounceLock || sneezePending) return;
+    if (checkingLock || sneezePending) return;
     const word = getActiveWord();
     if (!word || solvedWords.has(word.id)) return;
 
-    if (!cursorKey || !word.cellKeys.includes(cursorKey) || filled[cursorKey]) {
-      cursorKey = findFirstEmptyInWord(word);
+    if (sneezesLeft <= 0) {
+      window.SillySound.playWrong(currentStyle.soundTheme);
+      sayQuip("wrong", "ACHOO—wait, I'm all out of tissues! No more free sneezes this puzzle — you've got this! 💪");
+      return;
     }
-    if (!cursorKey || filled[cursorKey]) return;
+
+    // Pick first unlocked cell in the active word (prefer cursor if unlocked)
+    let targetKey =
+      cursorKey && word.cellKeys.includes(cursorKey) && !filled[cursorKey]
+        ? cursorKey
+        : word.cellKeys.find((k) => !filled[k]);
+    if (!targetKey) return;
 
     sneezePending = true;
+    sneezesLeft--;
+    updateSneezeBtn();
+
     const curPuzzle = puzzle;
-    const targetKey = cursorKey;
     const targetWordId = word.id;
 
     dirtyWords.add(word.id);
@@ -926,13 +1124,63 @@
     sayQuip("sneeze");
     unlockSticker("sneeze-fan");
 
-    const rightLetter = puzzle.cells[targetKey].letter;
     setTimeout(() => {
       sneezePending = false;
       if (puzzle !== curPuzzle || filled[targetKey]) return;
+
+      // Clear any draft sitting on that cell and permanently lock the true letter
+      if (drafts[targetKey]) delete drafts[targetKey];
+      filled[targetKey] = puzzle.cells[targetKey].letter;
+
+      const wrap = els.boardCanvas.querySelector(`.cell-wrap[data-key="${targetKey}"]`);
+      if (wrap) {
+        wrap.classList.remove("anim-pop");
+        void wrap.offsetWidth;
+        wrap.classList.add("anim-pop");
+      }
+
+      // Check if this sneeze happened to finish a word (only if all letters are now locked)
+      for (const wid of puzzle.cells[targetKey].wordIds) {
+        if (solvedWords.has(wid)) continue;
+        const w = puzzle.words.find((item) => item.id === wid);
+        if (w && w.cellKeys.every((ck) => Boolean(filled[ck]))) {
+          solvedWords.add(wid);
+          drafts = {};
+          window.SillySound.playWordDone();
+          spawnConfetti(14);
+        }
+      }
+
       activeWordId = targetWordId;
-      cursorKey = targetKey;
-      tryPlaceLetter(rightLetter, null);
+      const curWord = getActiveWord();
+      if (curWord && !solvedWords.has(curWord.id)) {
+        cursorKey = findFirstOpenInWord(curWord);
+        buildTrayForActiveWord();
+      } else {
+        trayTiles = [];
+        renderLetterBank();
+      }
+
+      updateStats();
+      updateBoardHighlights();
+      renderClueList();
+      updateClueBanner();
+      updateCheckButton();
+
+      if (solvedWords.size === puzzle.words.length) {
+        setTimeout(() => {
+          if (puzzle === curPuzzle) handleVictory();
+        }, 420);
+      } else if (curWord && solvedWords.has(curWord.id)) {
+        const nextUnsolved = puzzle.words.find((w) => !solvedWords.has(w.id));
+        if (nextUnsolved) {
+          setTimeout(() => {
+            if (puzzle === curPuzzle && activeWordId === targetWordId) {
+              selectWord(nextUnsolved.id, false);
+            }
+          }, 420);
+        }
+      }
     }, 280);
   }
 
@@ -1136,10 +1384,23 @@
     });
 
     els.shuffleTrayBtn.addEventListener("click", () => {
+      if (checkingLock) return;
       window.SillySound.playClick();
       trayTiles = shuffle(trayTiles);
       renderLetterBank();
     });
+
+    if (els.backspaceBtn) {
+      els.backspaceBtn.addEventListener("click", undoLastDraft);
+    }
+
+    if (els.clearDraftBtn) {
+      els.clearDraftBtn.addEventListener("click", clearActiveDrafts);
+    }
+
+    if (els.checkWordBtn) {
+      els.checkWordBtn.addEventListener("click", checkActiveWord);
+    }
 
     els.mascotAvatar.addEventListener("click", () => {
       window.SillySound.playClick();
@@ -1238,6 +1499,18 @@
             return;
           }
         }
+        return;
+      }
+
+      if (e.key === "Backspace") {
+        e.preventDefault();
+        undoLastDraft();
+        return;
+      }
+
+      if (e.key === "Enter") {
+        e.preventDefault();
+        checkActiveWord();
         return;
       }
 
