@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Silly Speller — Funny UK Spelling Puzzles</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-style="fridge">
+  <div class="confetti-layer" id="confettiLayer" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">🤪</div>
+        <div>
+          <h1 class="brand-title">Silly Speller</h1>
+          <div class="brand-sub">Funny UK English Spelling Puzzles</div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <select id="difficultySelect" class="select-pill" aria-label="Difficulty">
+          <option value="chill">Chill (4 words)</option>
+          <option value="normal" selected>Normal (5 words)</option>
+          <option value="tricky">Brain-Melter (6 words)</option>
+        </select>
+
+        <div class="length-control">
+          <select id="lengthPresetSelect" class="select-pill" aria-label="Word length">
+            <option value="any" selected>📏 Any Length</option>
+            <option value="4-5">📏 Short (4–5)</option>
+            <option value="6-7">📏 Medium (6–7)</option>
+            <option value="8-9">📏 Long (8–9)</option>
+            <option value="10-14">📏 Mega (10+)</option>
+            <option value="custom">📏 Exact / Range…</option>
+          </select>
+
+          <div class="length-range-box" id="lengthRangeBox">
+            <label class="range-mini">
+              <span>Min</span>
+              <input type="number" id="minLenInput" min="2" max="14" value="5" />
+            </label>
+            <span class="range-dash">–</span>
+            <label class="range-mini">
+              <span>Max</span>
+              <input type="number" id="maxLenInput" min="2" max="14" value="7" />
+            </label>
+            <span class="range-count" id="lengthMatchCount" title="Matching UK words"></span>
+          </div>
+        </div>
+
+        <button class="btn btn-primary" id="newPuzzleBtn" type="button">🎲 New Puzzle</button>
+        <button class="btn btn-secondary" id="customWordsBtn" type="button">📝 My Words</button>
+        <button class="btn btn-gold" id="stickersBtn" type="button">🏆 Stickers (<span id="stickerCount">0</span>)</button>
+        <button class="btn" id="muteBtn" type="button" aria-label="Toggle sound">🔊 Sound On</button>
+      </div>
+    </header>
+
+    <!-- Configurable Level Style Strip -->
+    <nav class="style-strip" id="styleStrip" aria-label="Level Styles"></nav>
+
+    <!-- Main Game Area -->
+    <main class="main-grid">
+      <!-- Left: Clue Banner + Interactive Board + Letter Bank -->
+      <section class="stage-card">
+        <div class="clue-banner">
+          <div class="clue-top-row">
+            <span class="clue-badge" id="activeClueBadge">#1 → Across</span>
+            <span class="clue-length-pill" id="activeClueLen">6 letters</span>
+          </div>
+          <div class="clue-text" id="activeClueText">Loading silly puzzle...</div>
+
+          <div class="clue-tools">
+            <button class="tool-btn" id="speakBtn" type="button">🔊 Say It (UK)</button>
+            <button class="tool-btn" id="sneezeBtn" type="button">🤧 Sneeze Hint</button>
+            <button class="tool-btn" id="rhymeBtn" type="button">🎤 Silly Rhyme</button>
+            <button class="tool-btn" id="shapeBtn" type="button">📐 Word Shape</button>
+          </div>
+
+          <div class="extra-hint-box" id="rhymeBox"></div>
+          <div class="extra-hint-box" id="shapeBox"></div>
+        </div>
+
+        <div class="board-viewport" id="boardViewport">
+          <div class="board-canvas" id="boardCanvas" role="grid" aria-label="Spelling puzzle board"></div>
+        </div>
+
+        <div class="tray-section">
+          <div class="tray-header">
+            <span id="trayLabel">Pick a letter tile (or type on your keyboard!)</span>
+            <button class="tool-btn" id="shuffleTrayBtn" type="button">🔀 Shuffle</button>
+          </div>
+          <div class="letter-bank" id="letterBank"></div>
+          <div class="keyboard-tip">Tip: Click any cell to jump there • Press <b>Tab</b> for next word • Press <b>Space</b> to hear the word</div>
+        </div>
+      </section>
+
+      <!-- Right: Mascot Stage + Stats + All Clues -->
+      <aside class="side-card">
+        <div class="mascot-card">
+          <div class="mascot-avatar" id="mascotAvatar" title="Click me for a silly quip!"></div>
+          <div class="mascot-speech">
+            <div class="mascot-name-row">
+              <span class="mascot-name" id="mascotName">Sir Reginald</span>
+              <span class="mascot-role" id="mascotRole">Cool Fridge Pigeon</span>
+            </div>
+            <div class="speech-bubble" id="mascotBubble">Let's spell something ridiculous!</div>
+          </div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-chip">
+            <div class="stat-val" id="statWords">0/5</div>
+            <div class="stat-lbl">Words</div>
+          </div>
+          <div class="stat-chip">
+            <div class="stat-val" id="statStreak">🔥 0</div>
+            <div class="stat-lbl">Streak</div>
+          </div>
+          <div class="stat-chip">
+            <div class="stat-val" id="statStars">⭐ 0</div>
+            <div class="stat-lbl">Clean</div>
+          </div>
+        </div>
+
+        <div class="source-banner" id="sourceBanner">
+          <span id="sourceBannerText">📝 Using My Custom Words</span>
+          <button class="tool-btn" id="switchBuiltInBtn" type="button">Back to UK Pack</button>
+        </div>
+
+        <h2 class="clues-title">
+          <span>Puzzle Clues</span>
+          <span style="font-size:0.78rem; color:var(--muted); font-weight:700;">Tap any clue to jump!</span>
+        </h2>
+        <div class="clue-list" id="clueList"></div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Victory Modal (Silly Breaking News Payoff!) -->
+  <div class="modal-backdrop" id="victoryModal" role="dialog" aria-modal="true" aria-labelledby="victoryTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title" id="victoryTitle">🎉 PUZZLE SMASHED!</h2>
+        <button class="close-btn" data-close="victoryModal" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <div id="victorySummary" style="font-weight:700; color:var(--muted); margin-bottom:8px;"></div>
+
+      <div class="newspaper">
+        <div class="newspaper-mast" id="newsPaperName">THE DAILY GIGGLE</div>
+        <div class="newspaper-kicker" id="newsKicker">BREAKING NEWS</div>
+        <div class="newspaper-body" id="newsStory"></div>
+      </div>
+
+      <div id="newlyUnlockedWrap"></div>
+
+      <div class="modal-actions">
+        <button class="btn" id="replaySameStyleBtn" type="button">🎲 New Words (Same Style)</button>
+        <button class="btn btn-primary" id="nextStyleBtn" type="button">🚀 Next Level Style →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Word List Modal -->
+  <div class="modal-backdrop" id="customModal" role="dialog" aria-modal="true" aria-labelledby="customTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title" id="customTitle">📝 My Custom Word List</h2>
+        <button class="close-btn" data-close="customModal" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <p class="custom-help">
+        Type or paste weekly spelling words below — one per line (or separated by commas).
+        Want your own funny clues? Write <b>word: your silly clue</b>! Otherwise we'll make a mystery clue and read it out loud in a UK voice.
+      </p>
+
+      <textarea
+        id="customWordsInput"
+        class="custom-textarea"
+        placeholder="colour: Don't forget the British U!&#10;definitely: 100% for sure (no letter A!)&#10;broccoli&#10;squirrel&#10;pyjamas"
+      ></textarea>
+
+      <div class="mode-radios">
+        <label class="mode-chip">
+          <input type="radio" name="wordSourceMode" value="custom" />
+          <span>My Words Only</span>
+        </label>
+        <label class="mode-chip">
+          <input type="radio" name="wordSourceMode" value="mix" />
+          <span>Mix My Words + UK Pack</span>
+        </label>
+        <label class="mode-chip">
+          <input type="radio" name="wordSourceMode" value="builtin" checked />
+          <span>Built-in UK Pack Only</span>
+        </label>
+      </div>
+
+      <div class="custom-error" id="customError"></div>
+
+      <div class="modal-actions">
+        <button class="btn" id="loadSampleCustomBtn" type="button">✨ Fill Sample List</button>
+        <button class="btn" id="clearCustomBtn" type="button">🗑️ Clear</button>
+        <button class="btn btn-primary" id="saveCustomBtn" type="button">Save &amp; Build Puzzle!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sticker Wall Modal -->
+  <div class="modal-backdrop" id="stickersModal" role="dialog" aria-modal="true" aria-labelledby="stickersTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title" id="stickersTitle">🏆 Silly Sticker Wall</h2>
+        <button class="close-btn" data-close="stickersModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <p class="custom-help" id="stickersSubtitle">Beat different level styles and tricky words to collect every goofy sticker!</p>
+      <div class="sticker-grid" id="stickerGrid"></div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" data-close="stickersModal" type="button">Back to Spelling!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Classic script loading so opening index.html directly via file:// always works! -->
+  <script src="data/vocab.js"></script>
+  <script src="data/styles.js"></script>
+  <script src="engine/sound.js"></script>
+  <script src="engine/layout.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
