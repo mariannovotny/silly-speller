@@ -58,6 +58,9 @@
     mascotName: document.getElementById("mascotName"),
     mascotRole: document.getElementById("mascotRole"),
     mascotBubble: document.getElementById("mascotBubble"),
+    mobileMascotAvatar: document.getElementById("mobileMascotAvatar"),
+    mobileMascotBubble: document.getElementById("mobileMascotBubble"),
+    mobileStatsPill: document.getElementById("mobileStatsPill"),
     statWords: document.getElementById("statWords"),
     statStreak: document.getElementById("statStreak"),
     statStars: document.getElementById("statStars"),
@@ -337,18 +340,33 @@
     els.mascotAvatar.innerHTML = currentStyle.mascotSvg;
     els.mascotName.textContent = currentStyle.mascotName;
     els.mascotRole.textContent = currentStyle.mascotRole;
+    if (els.mobileMascotAvatar) els.mobileMascotAvatar.innerHTML = currentStyle.mascotSvg;
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      const themeColors = {
+        fridge: "#e6f4f9",
+        monster: "#f4e8ff",
+        honeycomb: "#fff8dc",
+        sushi: "#fff3eb",
+        wizard: "#1e1136"
+      };
+      themeMeta.setAttribute("content", themeColors[currentStyle.id] || "#e6f4f9");
+    }
     renderStyleStrip();
   }
 
   function sayQuip(kind, customText) {
     const text = customText || pickRandom(currentStyle.quips[kind] || currentStyle.quips.welcome);
     els.mascotBubble.textContent = text;
+    if (els.mobileMascotBubble) els.mobileMascotBubble.textContent = text;
 
-    els.mascotAvatar.classList.remove("anim-happy", "anim-bonk", "anim-sneeze");
-    void els.mascotAvatar.offsetWidth;
-    if (kind === "wrong") els.mascotAvatar.classList.add("anim-bonk");
-    else if (kind === "sneeze") els.mascotAvatar.classList.add("anim-sneeze");
-    else els.mascotAvatar.classList.add("anim-happy");
+    const animClass = kind === "wrong" ? "anim-bonk" : kind === "sneeze" ? "anim-sneeze" : "anim-happy";
+    [els.mascotAvatar, els.mobileMascotAvatar].forEach((avatar) => {
+      if (!avatar) return;
+      avatar.classList.remove("anim-happy", "anim-bonk", "anim-sneeze");
+      void avatar.offsetWidth;
+      avatar.classList.add(animClass);
+    });
   }
 
   function switchStyle(styleId) {
@@ -437,8 +455,10 @@
     els.boardCanvas.innerHTML = "";
     const isHex = puzzle.boardType === "hex";
     const isGem = currentStyle.cellShape === "gem";
-    const viewportW = Math.max(300, els.boardViewport.clientWidth - 40);
-    const maxBoardH = 470;
+    const isPhone = window.innerWidth <= 600;
+    const padAllowance = isPhone ? 24 : 40;
+    const viewportW = Math.max(260, els.boardViewport.clientWidth - padAllowance);
+    const maxBoardH = isPhone ? 350 : 470;
 
     let cellSize;
     let boardW;
@@ -988,9 +1008,13 @@
   }
 
   function updateStats() {
-    els.statWords.textContent = `${solvedWords.size}/${puzzle ? puzzle.words.length : 0}`;
+    const total = puzzle ? puzzle.words.length : 0;
+    els.statWords.textContent = `${solvedWords.size}/${total}`;
     els.statStreak.textContent = `🔥 ${streak}`;
     els.statStars.textContent = `⭐ ${cleanCountThisRound}`;
+    if (els.mobileStatsPill) {
+      els.mobileStatsPill.textContent = `${solvedWords.size}/${total} • 🔥${streak}`;
+    }
   }
 
   // =========================================================
@@ -1121,6 +1145,13 @@
       window.SillySound.playClick();
       sayQuip("welcome");
     });
+
+    if (els.mobileMascotAvatar) {
+      els.mobileMascotAvatar.addEventListener("click", () => {
+        window.SillySound.playClick();
+        sayQuip("welcome");
+      });
+    }
 
     els.switchBuiltInBtn.addEventListener("click", () => {
       profile.wordSourceMode = "builtin";

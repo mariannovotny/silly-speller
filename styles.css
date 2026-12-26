@@ -161,10 +161,21 @@ select {
   font-family: inherit;
 }
 
+button,
+.cell-wrap,
+.letter-tile,
+.style-pill,
+.clue-item,
+.mascot-avatar,
+.mobile-mascot-avatar {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 .app-shell {
   max-width: 1240px;
   margin: 0 auto;
-  padding: 14px 16px 28px;
+  padding: 14px 16px calc(28px + env(safe-area-inset-bottom, 0px));
 }
 
 /* =========================================================
@@ -335,6 +346,8 @@ select {
   display: flex;
   gap: 8px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
   padding: 2px 2px 8px;
   margin-bottom: 10px;
 }
@@ -342,6 +355,7 @@ select {
 .style-pill {
   flex: 1 0 auto;
   min-width: 150px;
+  scroll-snap-align: start;
   background: var(--surface);
   border: 2.5px solid var(--board-border);
   border-radius: 16px;
@@ -397,9 +411,69 @@ select {
   align-items: start;
 }
 
+/* Compact Mascot Bar for Phones & Portrait Tablets */
+.mobile-mascot-bar {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface-alt);
+  border: 2.5px solid var(--board-border);
+  border-radius: 14px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+}
+
+.mobile-mascot-avatar {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.mobile-mascot-avatar.anim-happy {
+  animation: mascotBounce 0.45s ease;
+}
+
+.mobile-mascot-avatar.anim-bonk {
+  animation: comedyShake 0.42s ease;
+}
+
+.mobile-mascot-avatar.anim-sneeze {
+  animation: sneezeWhip 0.55s ease;
+}
+
+.mobile-mascot-bubble {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.84rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.mobile-stats-pill {
+  flex-shrink: 0;
+  background: var(--surface);
+  border: 2px solid var(--board-border);
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
 @media (max-width: 920px) {
   .main-grid {
     grid-template-columns: 1fr;
+  }
+
+  .mobile-mascot-bar {
+    display: flex;
+  }
+
+  .side-card .mascot-card,
+  .side-card .stats-row {
+    display: none;
   }
 }
 
@@ -936,6 +1010,150 @@ body[data-style="monster"] .letter-tile {
   color: var(--muted);
   margin-top: 9px;
   font-weight: 600;
+}
+
+.touch-tip {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .desktop-tip {
+    display: none;
+  }
+  .touch-tip {
+    display: block;
+  }
+}
+
+/* =========================================================
+   MOBILE PHONE COMPACT POLISH (<= 600px)
+   ========================================================= */
+
+@media (max-width: 600px) {
+  .app-shell {
+    padding: 8px 8px calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .topbar {
+    padding: 8px 10px;
+    gap: 8px;
+    border-radius: 16px;
+    margin-bottom: 8px;
+  }
+
+  .brand-logo {
+    font-size: 1.65rem;
+  }
+
+  .brand-title {
+    font-size: 1.2rem;
+  }
+
+  .brand-sub {
+    font-size: 0.7rem;
+  }
+
+  .topbar-controls {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .topbar-controls .btn,
+  .topbar-controls .select-pill {
+    padding: 6px 9px;
+    font-size: 0.78rem;
+    border-radius: 10px;
+  }
+
+  .style-strip {
+    gap: 6px;
+    margin-bottom: 8px;
+    padding-bottom: 5px;
+  }
+
+  .style-pill {
+    min-width: 124px;
+    padding: 6px 9px;
+    gap: 7px;
+    border-radius: 13px;
+  }
+
+  .style-pill .pill-emoji {
+    font-size: 1.3rem;
+  }
+
+  .style-pill .pill-name {
+    font-size: 0.84rem;
+  }
+
+  .style-pill .pill-sub {
+    display: none;
+  }
+
+  .stage-card,
+  .side-card {
+    padding: 10px;
+    border-radius: 16px;
+  }
+
+  .clue-banner {
+    padding: 9px 10px;
+    border-radius: 13px;
+    margin-bottom: 9px;
+  }
+
+  .clue-text {
+    font-size: 0.96rem;
+    margin: 4px 0 8px;
+  }
+
+  .clue-tools {
+    gap: 5px;
+  }
+
+  .tool-btn {
+    padding: 5px 9px;
+    font-size: 0.76rem;
+  }
+
+  .board-viewport {
+    min-height: 230px;
+    padding: 10px;
+    margin-bottom: 10px;
+    border-radius: 14px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tray-section {
+    padding: 9px;
+    border-radius: 13px;
+  }
+
+  .tray-header {
+    font-size: 0.76rem;
+    margin-bottom: 8px;
+  }
+
+  .letter-bank {
+    gap: 7px;
+  }
+
+  .letter-tile {
+    width: 46px;
+    height: 48px;
+    font-size: 1.32rem;
+    border-radius: 12px;
+  }
+
+  body[data-style="monster"] .letter-tile {
+    width: 48px;
+    height: 48px;
+  }
+
+  .modal-card {
+    padding: 15px;
+    border-radius: 18px;
+  }
 }
 
 /* =========================================================

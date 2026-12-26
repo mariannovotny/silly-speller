@@ -19,6 +19,11 @@ A playful, zero-dependency UK English spelling crossword game built for kids (~1
   - `🎤 Silly Rhyme` & `📐 Word Shape` (tall/hanging letter silhouettes)
 - **Zero Dependencies & Offline-Ready:** Plain HTML, CSS, and JavaScript with built-in Web Audio API sound effects and custom SVG mascots.
 
+## Play Online
+
+Play directly in your browser (desktop, iPad/tablet, or mobile phone):
+**https://mariannovotny.github.io/silly-speller/**
+
 ## Play Locally
 
 Just open `index.html` directly in any modern browser (Chrome, Edge, Firefox, Safari) — no build tools or server required.

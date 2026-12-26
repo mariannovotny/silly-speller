@@ -2,7 +2,10 @@
 <html lang="en-GB">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#e6f4f9" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Silly Speller" />
   <title>Silly Speller — Funny UK Spelling Puzzles</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -65,6 +68,13 @@
     <main class="main-grid">
       <!-- Left: Clue Banner + Interactive Board + Letter Bank -->
       <section class="stage-card">
+        <!-- Compact Inline Mascot Bar (shown on phones & portrait tablets <= 920px) -->
+        <div class="mobile-mascot-bar" id="mobileMascotBar">
+          <div class="mobile-mascot-avatar" id="mobileMascotAvatar" title="Tap me for a silly quip!"></div>
+          <div class="mobile-mascot-bubble" id="mobileMascotBubble">Let's spell something ridiculous!</div>
+          <div class="mobile-stats-pill" id="mobileStatsPill">0/5 • 🔥0</div>
+        </div>
+
         <div class="clue-banner">
           <div class="clue-top-row">
             <span class="clue-badge" id="activeClueBadge">#1 → Across</span>
@@ -93,7 +103,8 @@
             <button class="tool-btn" id="shuffleTrayBtn" type="button">🔀 Shuffle</button>
           </div>
           <div class="letter-bank" id="letterBank"></div>
-          <div class="keyboard-tip">Tip: Click any cell to jump there • Press <b>Tab</b> for next word • Press <b>Space</b> to hear the word</div>
+          <div class="keyboard-tip desktop-tip">Tip: Click any cell to jump there • Press <b>Tab</b> for next word • Press <b>Space</b> to hear the word</div>
+          <div class="keyboard-tip touch-tip">Tip: Tap any cell to jump there • Tap the mascot for a silly quip!</div>
         </div>
       </section>
 
